@@ -37,14 +37,17 @@ final class AppSettings: ObservableObject {
         } else {
             self.antiBlurEnabled = defaults.bool(forKey: Keys.antiBlurEnabled)
         }
-        let savedOpacity = defaults.double(forKey: Keys.bubbleOpacity)
-        self.bubbleOpacity = savedOpacity > 0.1 ? savedOpacity : 0.72
+        if defaults.object(forKey: Keys.bubbleOpacity) == nil {
+            self.bubbleOpacity = 0.15
+        } else {
+            self.bubbleOpacity = defaults.double(forKey: Keys.bubbleOpacity)
+        }
     }
 
     func resetDefaults() {
         startURL = Self.defaultStartURL
         userAgent = Self.defaultUserAgent
         antiBlurEnabled = true
-        bubbleOpacity = 0.72
+        bubbleOpacity = 0.15
     }
 }

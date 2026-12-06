@@ -43,7 +43,7 @@ struct SettingsSheetView: View {
                             Text("\(Int(settings.bubbleOpacity * 100))%")
                                 .foregroundColor(.secondary)
                         }
-                        Slider(value: $settings.bubbleOpacity, in: 0.2...1.0, step: 0.05)
+                        Slider(value: $settings.bubbleOpacity, in: 0.0...1.0, step: 0.05)
                     }
                 }
 

@@ -110,7 +110,7 @@ struct ContentView: View {
             }
             .onAppear {
                 if !bubbleInitialized {
-                    bubblePosition = CGPoint(x: geo.size.width - 36, y: geo.size.height * 0.45)
+                    bubblePosition = CGPoint(x: 32, y: geo.size.height * 0.45)
                     bubbleInitialized = true
                 }
             }
@@ -149,20 +149,22 @@ struct ContentView: View {
 
     private func floatingBubble(in containerSize: CGSize) -> some View {
         ZStack {
-            Circle()
-                .fill(Color.black.opacity(0.82))
-                .frame(width: 50, height: 50)
-                .overlay(
-                    Circle()
-                        .stroke(Color.white.opacity(0.35), lineWidth: 1.5)
-                )
-                .shadow(color: Color.black.opacity(0.3), radius: 6, x: 0, y: 3)
+            ZStack {
+                Circle()
+                    .fill(Color.black.opacity(0.45))
+                    .overlay(
+                        Circle()
+                            .stroke(Color.white.opacity(0.45), lineWidth: 1.2)
+                    )
 
-            Image(systemName: "viewfinder")
-                .font(.system(size: 21, weight: .semibold))
-                .foregroundColor(.white)
+                Image(systemName: "viewfinder")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundColor(.white)
+            }
+            .opacity(settings.bubbleOpacity)
         }
-        .opacity(settings.bubbleOpacity)
+        .frame(width: 50, height: 50)
+        .contentShape(Circle())
         .position(bubblePosition)
         .onTapGesture {
             startSnip()
