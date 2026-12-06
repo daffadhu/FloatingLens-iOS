@@ -1,0 +1,67 @@
+name: Build iOS IPA (FloatingLensCBT)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build & Package IPA
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Show Environment Info
+        run: |
+          xcodebuild -version
+          sw_vers
+
+      - name: Install XcodeGen & Generate Project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build Application (.app)
+        run: |
+          xcodebuild clean build \
+            -project FloatingLensCBT.xcodeproj \
+            -scheme FloatingLensCBT \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            BUILD_DIR="build"
+
+      - name: Package .ipa
+        run: |
+          mkdir -p Payload
+          cp -r build/Release-iphoneos/FloatingLensCBT.app Payload/
+          zip -r FloatingLensCBT.ipa Payload
+          ls -lh FloatingLensCBT.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FloatingLensCBT-iOS-IPA
+          path: FloatingLensCBT.ipa
+          retention-days: 14
+
+      - name: Create or Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/main'
+        with:
+          tag_name: latest
+          name: "FloatingLensCBT iOS (Latest Build)"
+          files: FloatingLensCBT.ipa
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
