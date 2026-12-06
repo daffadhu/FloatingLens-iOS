@@ -2,8 +2,8 @@ import Foundation
 import UIKit
 
 enum LensLoadResult: Equatable {
-    case redirectURL(URL)
-    case inlineHTML(baseURL: URL, html: String)
+    case redirectURL(URL, cookies: [HTTPCookie] = [])
+    case inlineHTML(baseURL: URL, html: String, cookies: [HTTPCookie] = [])
 }
 
 enum LensUploadError: LocalizedError {
@@ -37,14 +37,15 @@ final class LensUploader {
     static let shared = LensUploader()
 
     static let mobileUserAgent =
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
     private let noRedirectDelegate = NoRedirectDelegate()
     private lazy var directSession: URLSession = {
-        let config = URLSessionConfiguration.default
+        let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 25
         config.timeoutIntervalForResource = 35
         config.httpShouldSetCookies = true
+        config.httpCookieAcceptPolicy = .always
         return URLSession(configuration: config, delegate: noRedirectDelegate, delegateQueue: nil)
     }()
 
@@ -100,7 +101,8 @@ final class LensUploader {
             allowed.remove(charactersIn: "&=?+/")
             let encoded = directURL.addingPercentEncoding(withAllowedCharacters: allowed) ?? directURL
             if let lensURL = URL(string: "https://lens.google.com/uploadbyurl?url=\(encoded)") {
-                return .redirectURL(lensURL)
+                let storedCookies = directSession.configuration.httpCookieStorage?.cookies ?? []
+                return .redirectURL(lensURL, cookies: storedCookies)
             }
             throw LensUploadError.uploadFailed("URL fallback tidak valid")
         } catch {
@@ -137,13 +139,15 @@ final class LensUploader {
             throw LensUploadError.uploadFailed("Response bukan HTTP")
         }
 
+        let cookies = collectCookies(from: http, fallbackURL: url)
+
         // Handle 302 / 303 redirect from Google Lens
         if (300...399).contains(http.statusCode),
            let location = http.value(forHTTPHeaderField: "Location")?.trimmingCharacters(in: .whitespacesAndNewlines),
            !location.isEmpty {
             let resolvedString = location.hasPrefix("http") ? location : "https://lens.google.com\(location)"
             if let resolvedURL = URL(string: resolvedString) {
-                return .redirectURL(resolvedURL)
+                return .redirectURL(resolvedURL, cookies: cookies)
             }
         }
 
@@ -151,14 +155,35 @@ final class LensUploader {
         if (200...299).contains(http.statusCode), !bodyText.isEmpty {
             if let metaRedirect = extractMetaRedirectURL(from: bodyText),
                let redirectURL = URL(string: metaRedirect) {
-                return .redirectURL(redirectURL)
+                return .redirectURL(redirectURL, cookies: cookies)
             }
             if let base = URL(string: "https://lens.google.com/") {
-                return .inlineHTML(baseURL: base, html: bodyText)
+                return .inlineHTML(baseURL: base, html: bodyText, cookies: cookies)
             }
         }
 
         throw LensUploadError.uploadFailed("HTTP \(http.statusCode)")
+    }
+
+    private func collectCookies(from http: HTTPURLResponse, fallbackURL: URL) -> [HTTPCookie] {
+        let responseURL = http.url ?? fallbackURL
+        var headerFields: [String: String] = [:]
+        for (key, value) in http.allHeaderFields {
+            if let keyString = key as? String, let valueString = value as? String {
+                headerFields[keyString] = valueString
+            }
+        }
+
+        let responseCookies = HTTPCookie.cookies(withResponseHeaderFields: headerFields, for: responseURL)
+        let storedCookies = directSession.configuration.httpCookieStorage?.cookies ?? []
+
+        // Merge stored cookies first, then override with freshest response cookies
+        var mergedByKey: [String: HTTPCookie] = [:]
+        for cookie in storedCookies + responseCookies {
+            let key = "\(cookie.domain)|\(cookie.path)|\(cookie.name)"
+            mergedByKey[key] = cookie
+        }
+        return Array(mergedByKey.values)
     }
 
     private func uploadToTmpFiles(imageData: Data) async throws -> String {
